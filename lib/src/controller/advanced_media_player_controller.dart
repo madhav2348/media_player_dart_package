@@ -8,6 +8,7 @@ import '../core/buffer_manager.dart';
 import '../core/quality_manager.dart';
 import '../core/subtitle_engine.dart';
 import '../core/fullscreen_controller.dart';
+import '../core/gesture_controller.dart';
 
 /// Main controller for the Advanced Media Player
 class AdvancedMediaPlayerController {
@@ -22,6 +23,7 @@ class AdvancedMediaPlayerController {
   QualityManager? _qualityManager;
   SubtitleEngine? _subtitleEngine;
   FullscreenController? _fullscreenController;
+  GestureController? _gestureController;
 
   VideoQuality? _currentQuality;
   List<VideoQuality> _availableQualities = [];
@@ -65,6 +67,7 @@ class AdvancedMediaPlayerController {
       },
     );
     _subtitleEngine = SubtitleEngine();
+    _gestureController = GestureController(config: _configuration!.gestureConfig);
 
     // Initialize the platform player with the source
     await _platformPlayer!.initialize(source);
@@ -141,6 +144,28 @@ class AdvancedMediaPlayerController {
 
   /// Get current playback speed
   double get playbackSpeed => _playbackSpeed;
+
+  /// Get the gesture controller
+  GestureController? get gestureController => _gestureController;
+
+  /// Seek backward by the configured increment (default 10 seconds)
+  Future<void> seekBackward() async {
+    _ensureInitialized();
+    final currentPos = await positionStream.first;
+    final seekIncrement = _gestureController?.config.seekIncrement ?? const Duration(seconds: 10);
+    final newPos = currentPos - seekIncrement;
+    await seekTo(newPos < Duration.zero ? Duration.zero : newPos);
+  }
+
+  /// Seek forward by the configured increment (default 10 seconds)
+  Future<void> seekForward() async {
+    _ensureInitialized();
+    final currentPos = await positionStream.first;
+    final duration = await durationStream.first;
+    final seekIncrement = _gestureController?.config.seekIncrement ?? const Duration(seconds: 10);
+    final newPos = currentPos + seekIncrement;
+    await seekTo(newPos > duration ? duration : newPos);
+  }
 
   /// Enable or disable pitch correction
   /// When enabled, audio pitch remains constant regardless of playback speed

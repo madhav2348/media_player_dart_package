@@ -161,14 +161,14 @@ This implementation plan focuses on core features for an MVP media player. The a
     - Test subtitle styling
     - _Requirements: 6.1, 6.2, 6.5_
 
-- [-] 10. Implement advanced playback controls
+- [x] 10. Implement advanced playback controls
   - [x] 10.1 Add playback speed control
     - Implement speed adjustment (0.25x to 2.0x)
     - Add pitch correction support
     - Integrate with platform players
     - _Requirements: 4.1, 4.2_
   
-  - [-] 10.2 Create GestureController class
+  - [x] 10.2 Create GestureController class
     - Implement double-tap gesture detection (left/right for seek)
     - Implement vertical swipe detection (left/right for brightness/volume)
     - Implement horizontal swipe for seeking
@@ -206,7 +206,7 @@ This implementation plan focuses on core features for an MVP media player. The a
     - Test exit behavior
     - _Requirements: 5.3, 5.4, 5.5_
 
-- [ ] 12. Implement fullscreen mode
+- [-] 12. Implement fullscreen mode
   - [ ] 12.1 Create fullscreen controller
     - Implement fullscreen toggle functionality
     - Handle orientation changes

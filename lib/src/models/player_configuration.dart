@@ -1,4 +1,5 @@
 import '../core/buffer_manager.dart';
+import '../core/gesture_controller.dart';
 
 /// Configuration for the media player
 class PlayerConfiguration {
@@ -30,6 +31,9 @@ class PlayerConfiguration {
   /// When enabled, audio pitch remains constant regardless of speed
   final bool enablePitchCorrection;
 
+  /// Gesture control configuration
+  final GestureConfiguration gestureConfig;
+
   const PlayerConfiguration({
     this.autoPlay = false,
     this.looping = false,
@@ -40,6 +44,7 @@ class PlayerConfiguration {
     this.enablePictureInPicture = true,
     this.enableAnalytics = false,
     this.enablePitchCorrection = true,
+    this.gestureConfig = GestureConfiguration.defaultConfig,
   });
 
   /// Creates a copy with modified fields
@@ -53,6 +58,7 @@ class PlayerConfiguration {
     bool? enablePictureInPicture,
     bool? enableAnalytics,
     bool? enablePitchCorrection,
+    GestureConfiguration? gestureConfig,
   }) {
     return PlayerConfiguration(
       autoPlay: autoPlay ?? this.autoPlay,
@@ -64,6 +70,7 @@ class PlayerConfiguration {
       enablePictureInPicture: enablePictureInPicture ?? this.enablePictureInPicture,
       enableAnalytics: enableAnalytics ?? this.enableAnalytics,
       enablePitchCorrection: enablePitchCorrection ?? this.enablePitchCorrection,
+      gestureConfig: gestureConfig ?? this.gestureConfig,
     );
   }
 }
