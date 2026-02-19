@@ -1,24 +1,35 @@
 import Flutter
 import UIKit
 import AVFoundation
+import AVKit
 
 public class AdvancedMediaPlayerPlugin: NSObject, FlutterPlugin {
   private var methodChannel: FlutterMethodChannel?
+  private var pipMethodChannel: FlutterMethodChannel?
   private var stateEventChannel: FlutterEventChannel?
   private var positionEventChannel: FlutterEventChannel?
   private var durationEventChannel: FlutterEventChannel?
   private var bufferEventChannel: FlutterEventChannel?
   private var errorEventChannel: FlutterEventChannel?
+  private var pipStateEventChannel: FlutterEventChannel?
   
   private var player: AVPlayer?
   private var playerItem: AVPlayerItem?
   private var timeObserver: Any?
+  private var playerLayer: AVPlayerLayer?
+  private var pipController: AVPictureInPictureController?
   
   private var stateStreamHandler: EventStreamHandler?
   private var positionStreamHandler: EventStreamHandler?
   private var durationStreamHandler: EventStreamHandler?
   private var bufferStreamHandler: EventStreamHandler?
   private var errorStreamHandler: EventStreamHandler?
+  private var pipStateStreamHandler: EventStreamHandler?
+  
+  // PiP configuration
+  private var autoEnterOnBackground = false
+  private var pauseOnExit = false
+  private var isInPipMode = false
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let instance = AdvancedMediaPlayerPlugin()
@@ -26,6 +37,10 @@ public class AdvancedMediaPlayerPlugin: NSObject, FlutterPlugin {
     let methodChannel = FlutterMethodChannel(name: "advanced_media_player", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(instance, channel: methodChannel)
     instance.methodChannel = methodChannel
+    
+    let pipMethodChannel = FlutterMethodChannel(name: "advanced_media_player/pip", binaryMessenger: registrar.messenger())
+    registrar.addMethodCallDelegate(instance, channel: pipMethodChannel)
+    instance.pipMethodChannel = pipMethodChannel
 
     instance.stateStreamHandler = EventStreamHandler()
     instance.stateEventChannel = FlutterEventChannel(name: "advanced_media_player/state", binaryMessenger: registrar.messenger())
@@ -46,9 +61,34 @@ public class AdvancedMediaPlayerPlugin: NSObject, FlutterPlugin {
     instance.errorStreamHandler = EventStreamHandler()
     instance.errorEventChannel = FlutterEventChannel(name: "advanced_media_player/error", binaryMessenger: registrar.messenger())
     instance.errorEventChannel?.setStreamHandler(instance.errorStreamHandler)
+    
+    instance.pipStateStreamHandler = EventStreamHandler()
+    instance.pipStateEventChannel = FlutterEventChannel(name: "advanced_media_player/pip_state", binaryMessenger: registrar.messenger())
+    instance.pipStateEventChannel?.setStreamHandler(instance.pipStateStreamHandler)
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    // Handle PiP method calls
+    if call.method.starts(with: "pip") || pipMethodChannel != nil {
+      switch call.method {
+      case "isSupported":
+        isPipSupported(result: result)
+        return
+      case "enterPip":
+        enterPip(result: result)
+        return
+      case "exitPip":
+        exitPip(result: result)
+        return
+      case "configure":
+        configurePip(call: call, result: result)
+        return
+      default:
+        break
+      }
+    }
+    
+    // Handle regular method calls
     switch call.method {
     case "initialize":
       initialize(call: call, result: result)
@@ -172,8 +212,29 @@ public class AdvancedMediaPlayerPlugin: NSObject, FlutterPlugin {
       object: playerItem
     )
     
+    // Setup PiP controller
+    setupPipController()
+    
     stateStreamHandler?.sendEvent(event: "loading")
     result(nil)
+  }
+  
+  /// Setup Picture-in-Picture controller
+  private func setupPipController() {
+    guard AVPictureInPictureController.isPictureInPictureSupported() else {
+      return
+    }
+    
+    // Create player layer if not exists
+    if playerLayer == nil {
+      playerLayer = AVPlayerLayer(player: player)
+    }
+    
+    // Create PiP controller
+    if let layer = playerLayer {
+      pipController = AVPictureInPictureController(playerLayer: layer)
+      pipController?.delegate = self
+    }
   }
   
   /// Check if the media format is supported by AVPlayer on iOS
@@ -315,6 +376,62 @@ public class AdvancedMediaPlayerPlugin: NSObject, FlutterPlugin {
     result(nil)
   }
   
+  private func isPipSupported(result: @escaping FlutterResult) {
+    result(AVPictureInPictureController.isPictureInPictureSupported())
+  }
+  
+  private func enterPip(result: @escaping FlutterResult) {
+    guard AVPictureInPictureController.isPictureInPictureSupported() else {
+      result(FlutterError(code: "NOT_SUPPORTED", message: "PiP not supported on this device", details: nil))
+      return
+    }
+    
+    guard let pip = pipController else {
+      result(FlutterError(code: "NOT_INITIALIZED", message: "PiP controller not initialized", details: nil))
+      return
+    }
+    
+    if pip.isPictureInPictureActive {
+      result(true)
+      return
+    }
+    
+    pip.startPictureInPicture()
+    result(true)
+  }
+  
+  private func exitPip(result: @escaping FlutterResult) {
+    guard let pip = pipController else {
+      result(false)
+      return
+    }
+    
+    if !pip.isPictureInPictureActive {
+      result(true)
+      return
+    }
+    
+    pip.stopPictureInPicture()
+    result(true)
+  }
+  
+  private func configurePip(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard let args = call.arguments as? [String: Any] else {
+      result(FlutterError(code: "INVALID_ARGUMENT", message: "Invalid arguments", details: nil))
+      return
+    }
+    
+    if let autoEnter = args["autoEnterOnBackground"] as? Bool {
+      autoEnterOnBackground = autoEnter
+    }
+    
+    if let pauseExit = args["pauseOnExit"] as? Bool {
+      pauseOnExit = pauseExit
+    }
+    
+    result(nil)
+  }
+  
   private func cleanupPlayer() {
     if let observer = timeObserver {
       player?.removeTimeObserver(observer)
@@ -338,6 +455,8 @@ public class AdvancedMediaPlayerPlugin: NSObject, FlutterPlugin {
     player?.pause()
     player = nil
     playerItem = nil
+    playerLayer = nil
+    pipController = nil
   }
   
   public override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey : Any]?, context: UnsafeMutableRawPointer?) {
@@ -520,5 +639,43 @@ public class AdvancedMediaPlayerPlugin: NSObject, FlutterPlugin {
         self.eventSink?(event)
       }
     }
+  }
+}
+
+
+// MARK: - AVPictureInPictureControllerDelegate
+extension AdvancedMediaPlayerPlugin: AVPictureInPictureControllerDelegate {
+  public func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+    isInPipMode = true
+    pipStateStreamHandler?.sendEvent(event: "active")
+  }
+  
+  public func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+    // PiP started successfully
+  }
+  
+  public func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
+    isInPipMode = false
+    pipStateStreamHandler?.sendEvent(event: "inactive")
+    print("Failed to start PiP: \(error.localizedDescription)")
+  }
+  
+  public func pictureInPictureControllerWillStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+    isInPipMode = false
+    pipStateStreamHandler?.sendEvent(event: "inactive")
+    
+    // Pause if configured
+    if pauseOnExit {
+      player?.pause()
+    }
+  }
+  
+  public func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+    // PiP stopped successfully
+  }
+  
+  public func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+    // Restore UI when returning from PiP
+    completionHandler(true)
   }
 }

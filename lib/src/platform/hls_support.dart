@@ -42,7 +42,9 @@ class HlsSupport {
   }
 
   /// Attach HLS.js to a video element
-  static dynamic attachHls(html.VideoElement video, String url) {
+  static dynamic attachHls(html.VideoElement video, String url, {
+    Function(int)? onQualityChange,
+  }) {
     if (!isHlsJsAvailable()) {
       throw UnsupportedError('HLS.js library not loaded');
     }
@@ -56,6 +58,23 @@ class HlsSupport {
       
       // Load source
       hls.callMethod('loadSource', [url]);
+      
+      // Setup quality change event listener if callback provided
+      if (onQualityChange != null) {
+        hls.callMethod('on', [
+          js.context['Hls']['Events']['LEVEL_SWITCHED'],
+          js.allowInterop((event, data) {
+            try {
+              final level = data['level'];
+              if (level != null) {
+                onQualityChange(level as int);
+              }
+            } catch (e) {
+              print('Error in quality change callback: $e');
+            }
+          }),
+        ]);
+      }
       
       return hls;
     } catch (e) {

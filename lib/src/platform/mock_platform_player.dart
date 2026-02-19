@@ -149,12 +149,34 @@ class MockPlatformPlayer implements PlatformPlayer {
 
   @override
   Future<void> setQuality(String qualityId) async {
-    // Mock implementation - no-op
+    // Mock implementation - simulate quality switch with position preservation
+    final currentPos = _currentPosition;
+    
+    // Simulate a brief pause during quality switch
+    await Future.delayed(const Duration(milliseconds: 50));
+    
+    // Preserve position
+    _currentPosition = currentPos;
+    _positionController.add(_currentPosition);
   }
 
   @override
   Future<List<VideoQuality>> getAvailableQualities() async {
     return [
+      const VideoQuality(
+        id: 'auto',
+        width: 0,
+        height: 0,
+        bitrate: 0,
+        label: 'Auto',
+      ),
+      const VideoQuality(
+        id: '480p',
+        width: 854,
+        height: 480,
+        bitrate: 1000000,
+        label: '480p',
+      ),
       const VideoQuality(
         id: '720p',
         width: 1280,

@@ -41,6 +41,9 @@ abstract class MediaSource {
 
   /// DRM configuration (optional)
   DrmConfiguration? get drmConfig;
+
+  /// Title of the media (optional, used for casting)
+  String? get title;
 }
 
 /// Network media source (HTTP/HTTPS URL)
@@ -53,10 +56,14 @@ class NetworkMediaSource implements MediaSource {
   @override
   final DrmConfiguration? drmConfig;
 
+  @override
+  final String? title;
+
   const NetworkMediaSource(
     this.url, {
     this.headers,
     this.drmConfig,
+    this.title,
   });
 
   @override
@@ -70,7 +77,10 @@ class NetworkMediaSource implements MediaSource {
 class FileMediaSource implements MediaSource {
   final String filePath;
 
-  const FileMediaSource(this.filePath);
+  @override
+  final String? title;
+
+  const FileMediaSource(this.filePath, {this.title});
 
   @override
   String get uri => filePath;
@@ -89,7 +99,10 @@ class FileMediaSource implements MediaSource {
 class AssetMediaSource implements MediaSource {
   final String assetPath;
 
-  const AssetMediaSource(this.assetPath);
+  @override
+  final String? title;
+
+  const AssetMediaSource(this.assetPath, {this.title});
 
   @override
   String get uri => assetPath;

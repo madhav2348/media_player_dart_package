@@ -1,5 +1,6 @@
 import '../core/buffer_manager.dart';
 import '../core/gesture_controller.dart';
+import '../core/error_recovery_manager.dart';
 
 /// Configuration for the media player
 class PlayerConfiguration {
@@ -34,6 +35,9 @@ class PlayerConfiguration {
   /// Gesture control configuration
   final GestureConfiguration gestureConfig;
 
+  /// Error recovery configuration
+  final ErrorRecoveryConfiguration errorRecoveryConfig;
+
   const PlayerConfiguration({
     this.autoPlay = false,
     this.looping = false,
@@ -45,6 +49,7 @@ class PlayerConfiguration {
     this.enableAnalytics = false,
     this.enablePitchCorrection = true,
     this.gestureConfig = GestureConfiguration.defaultConfig,
+    this.errorRecoveryConfig = const ErrorRecoveryConfiguration(),
   });
 
   /// Creates a copy with modified fields
@@ -59,6 +64,7 @@ class PlayerConfiguration {
     bool? enableAnalytics,
     bool? enablePitchCorrection,
     GestureConfiguration? gestureConfig,
+    ErrorRecoveryConfiguration? errorRecoveryConfig,
   }) {
     return PlayerConfiguration(
       autoPlay: autoPlay ?? this.autoPlay,
@@ -71,6 +77,7 @@ class PlayerConfiguration {
       enableAnalytics: enableAnalytics ?? this.enableAnalytics,
       enablePitchCorrection: enablePitchCorrection ?? this.enablePitchCorrection,
       gestureConfig: gestureConfig ?? this.gestureConfig,
+      errorRecoveryConfig: errorRecoveryConfig ?? this.errorRecoveryConfig,
     );
   }
 }

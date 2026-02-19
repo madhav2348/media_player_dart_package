@@ -1,8 +1,13 @@
 package com.example.advanced_media_player
 
+import android.app.Activity
+import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Rational
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
@@ -16,6 +21,8 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -23,17 +30,20 @@ import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 
 /** AdvancedMediaPlayerPlugin */
-class AdvancedMediaPlayerPlugin: FlutterPlugin, MethodCallHandler {
+class AdvancedMediaPlayerPlugin: FlutterPlugin, MethodCallHandler, ActivityAware {
   private lateinit var methodChannel : MethodChannel
+  private lateinit var pipMethodChannel: MethodChannel
   private lateinit var stateEventChannel: EventChannel
   private lateinit var positionEventChannel: EventChannel
   private lateinit var durationEventChannel: EventChannel
   private lateinit var bufferEventChannel: EventChannel
   private lateinit var errorEventChannel: EventChannel
+  private lateinit var pipStateEventChannel: EventChannel
   
   private var exoPlayer: ExoPlayer? = null
   private var trackSelector: DefaultTrackSelector? = null
   private lateinit var context: Context
+  private var activity: Activity? = null
   private val handler = Handler(Looper.getMainLooper())
   
   private var stateStreamHandler: EventStreamHandler? = null
@@ -41,12 +51,23 @@ class AdvancedMediaPlayerPlugin: FlutterPlugin, MethodCallHandler {
   private var durationStreamHandler: EventStreamHandler? = null
   private var bufferStreamHandler: EventStreamHandler? = null
   private var errorStreamHandler: EventStreamHandler? = null
+  private var pipStateStreamHandler: EventStreamHandler? = null
+  
+  // PiP configuration
+  private var autoEnterOnBackground = false
+  private var pauseOnExit = false
+  private var isInPipMode = false
 
   override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
     context = flutterPluginBinding.applicationContext
     
     methodChannel = MethodChannel(flutterPluginBinding.binaryMessenger, "advanced_media_player")
     methodChannel.setMethodCallHandler(this)
+    
+    pipMethodChannel = MethodChannel(flutterPluginBinding.binaryMessenger, "advanced_media_player/pip")
+    pipMethodChannel.setMethodCallHandler { call, result ->
+      handlePipMethodCall(call, result)
+    }
 
     stateStreamHandler = EventStreamHandler()
     stateEventChannel = EventChannel(flutterPluginBinding.binaryMessenger, "advanced_media_player/state")
@@ -67,6 +88,10 @@ class AdvancedMediaPlayerPlugin: FlutterPlugin, MethodCallHandler {
     errorStreamHandler = EventStreamHandler()
     errorEventChannel = EventChannel(flutterPluginBinding.binaryMessenger, "advanced_media_player/error")
     errorEventChannel.setStreamHandler(errorStreamHandler)
+    
+    pipStateStreamHandler = EventStreamHandler()
+    pipStateEventChannel = EventChannel(flutterPluginBinding.binaryMessenger, "advanced_media_player/pip_state")
+    pipStateEventChannel.setStreamHandler(pipStateStreamHandler)
   }
 
   override fun onMethodCall(call: MethodCall, result: Result) {
@@ -404,9 +429,103 @@ class AdvancedMediaPlayerPlugin: FlutterPlugin, MethodCallHandler {
 
   override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
     methodChannel.setMethodCallHandler(null)
+    pipMethodChannel.setMethodCallHandler(null)
     stopPositionUpdates()
     exoPlayer?.release()
     exoPlayer = null
+  }
+  
+  override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+    activity = binding.activity
+  }
+  
+  override fun onDetachedFromActivityForConfigChanges() {
+    activity = null
+  }
+  
+  override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
+    activity = binding.activity
+  }
+  
+  override fun onDetachedFromActivity() {
+    activity = null
+  }
+  
+  private fun handlePipMethodCall(call: MethodCall, result: Result) {
+    when (call.method) {
+      "isSupported" -> isPipSupported(result)
+      "enterPip" -> enterPip(result)
+      "exitPip" -> exitPip(result)
+      "configure" -> configurePip(call, result)
+      else -> result.notImplemented()
+    }
+  }
+  
+  private fun isPipSupported(result: Result) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val hasPipFeature = context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+      result.success(hasPipFeature)
+    } else {
+      result.success(false)
+    }
+  }
+  
+  private fun enterPip(result: Result) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      activity?.let { act ->
+        try {
+          val params = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .build()
+          
+          val entered = act.enterPictureInPictureMode(params)
+          if (entered) {
+            isInPipMode = true
+            pipStateStreamHandler?.sendEvent("active")
+          }
+          result.success(entered)
+        } catch (e: Exception) {
+          result.error("PIP_ERROR", "Failed to enter PiP: ${e.message}", null)
+        }
+      } ?: result.error("NO_ACTIVITY", "Activity not available", null)
+    } else {
+      result.error("NOT_SUPPORTED", "PiP requires Android O or higher", null)
+    }
+  }
+  
+  private fun exitPip(result: Result) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      activity?.let { act ->
+        try {
+          if (isInPipMode) {
+            // Exit PiP by moving task to front
+            act.moveTaskToFront(act.taskId, 0)
+            isInPipMode = false
+            pipStateStreamHandler?.sendEvent("inactive")
+            
+            // Pause if configured
+            if (pauseOnExit) {
+              exoPlayer?.pause()
+            }
+          }
+          result.success(true)
+        } catch (e: Exception) {
+          result.error("PIP_ERROR", "Failed to exit PiP: ${e.message}", null)
+        }
+      } ?: result.error("NO_ACTIVITY", "Activity not available", null)
+    } else {
+      result.success(false)
+    }
+  }
+  
+  private fun configurePip(call: MethodCall, result: Result) {
+    try {
+      autoEnterOnBackground = call.argument<Boolean>("autoEnterOnBackground") ?: autoEnterOnBackground
+      pauseOnExit = call.argument<Boolean>("pauseOnExit") ?: pauseOnExit
+      result.success(null)
+    } catch (e: Exception) {
+      result.error("CONFIG_ERROR", "Failed to configure PiP: ${e.message}", null)
+    }
   }
   
   class EventStreamHandler : EventChannel.StreamHandler {

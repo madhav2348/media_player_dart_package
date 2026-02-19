@@ -2,55 +2,63 @@
 
 A comprehensive, cross-platform Flutter media player package with YouTube-like features and enhanced performance.
 
+[![pub package](https://img.shields.io/pub/v/advanced_media_player.svg)](https://pub.dev/packages/advanced_media_player)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
 ## Features
 
-### Core Playback
-- ✅ Multi-format support (MP4, HLS, DASH, MP3, AAC)
-- ✅ Local files, network URLs, and asset playback
-- ✅ Playback speed control (0.25x - 2.0x)
-- ✅ Seek operations with accurate positioning
-- ✅ State management with streams
+✨ **Core Playback**
+- Multi-format support (MP4, HLS, DASH, MP3, AAC)
+- Network, local file, and asset playback
+- Smooth playback with buffer management
+- Playback speed control (0.25x - 2.0x)
 
-### Platform Support
-- ✅ Android (ExoPlayer)
-- ✅ iOS (AVPlayer)
-- ✅ Web (HTML5 Video)
-- 🚧 Desktop (Windows, macOS, Linux) - Coming soon
+🎬 **Video Quality**
+- Automatic quality selection based on network
+- Manual quality switching
+- Adaptive streaming support
+- Seamless quality transitions
 
-### Video Quality
-- ✅ Manual quality selection
-- ✅ Adaptive quality streaming
-- ✅ Quality detection from media sources
-- ✅ Smooth quality switching
+📝 **Subtitles**
+- Multiple format support (SRT, VTT, ASS)
+- Customizable styling
+- Multi-track support
+- Precise synchronization
 
-### Subtitles
-- ✅ Multiple subtitle formats (SRT, VTT, ASS/SSA)
-- ✅ Subtitle styling customization
-- ✅ Synchronized subtitle rendering
-- ✅ Multiple subtitle track support
+🎮 **Controls**
+- Intuitive gesture controls
+- Double-tap to seek
+- Swipe for volume/brightness
+- Fullscreen mode
+- Picture-in-Picture (Android 8.0+, iOS 14.0+)
 
-### UI Components
-- ✅ Customizable player widget
-- ✅ Built-in control bar
-- ✅ Quality selector
-- ✅ Subtitle overlay
-- ✅ Fullscreen mode
+🖥️ **Cross-Platform**
+- Android (API 21+)
+- iOS (12.0+)
+- Web (modern browsers)
+- Windows (10+)
+- macOS (10.13+)
+- Linux (Ubuntu 18.04+)
 
-### Advanced Features
-- ✅ Buffer management
-- ✅ Error handling and recovery
-- ✅ Gesture controls
-- ✅ Fullscreen support
-- 🚧 Picture-in-Picture mode - Coming soon
-- 🚧 Chromecast/AirPlay support - Coming soon
+🎨 **Customizable UI**
+- Default controls included
+- Fully customizable interface
+- Pre-built widgets
+- Theme support
 
 ## Installation
 
-Add this to your package's `pubspec.yaml` file:
+Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  advanced_media_player: ^0.1.0
+  advanced_media_player: ^1.0.0
+```
+
+Then run:
+
+```bash
+flutter pub get
 ```
 
 ## Quick Start
@@ -58,232 +66,295 @@ dependencies:
 ### Basic Usage
 
 ```dart
+import 'package:flutter/material.dart';
 import 'package:advanced_media_player/advanced_media_player.dart';
 
-// Create controller
-final controller = AdvancedMediaPlayerController(
-  platformPlayer: MethodChannelPlayer(),
-);
+class VideoPlayerPage extends StatefulWidget {
+  @override
+  State<VideoPlayerPage> createState() => _VideoPlayerPageState();
+}
 
-// Initialize with media source
-await controller.initialize(
-  NetworkMediaSource('https://example.com/video.mp4'),
-  config: const PlayerConfiguration(
+class _VideoPlayerPageState extends State<VideoPlayerPage> {
+  late AdvancedMediaPlayerController _controller;
+  bool _isInitialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializePlayer();
+  }
+
+  Future<void> _initializePlayer() async {
+    _controller = AdvancedMediaPlayerController(
+      platformPlayer: PlatformPlayerFactory.create(),
+    );
+
+    await _controller.initialize(
+      NetworkMediaSource('https://example.com/video.mp4'),
+      config: PlayerConfiguration(
+        autoPlay: true,
+      ),
+    );
+
+    setState(() => _isInitialized = true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: _isInitialized
+          ? AdvancedMediaPlayerWidget(controller: _controller)
+          : Center(child: CircularProgressIndicator()),
+    );
+  }
+}
+```
+
+### With Quality Selection
+
+```dart
+await _controller.initialize(
+  NetworkMediaSource('https://example.com/playlist.m3u8'),
+  config: PlayerConfiguration(
     autoPlay: true,
+    enableAutoQuality: true,
   ),
 );
 
-// Control playback
-await controller.play();
-await controller.pause();
-await controller.seekTo(Duration(seconds: 30));
-await controller.setPlaybackSpeed(1.5);
+// Listen to quality changes
+_controller.currentQualityStream.listen((quality) {
+  print('Quality: ${quality?.label}');
+});
 
-// Dispose when done
-await controller.dispose();
+// Manual quality selection
+final qualities = _controller.availableQualities;
+await _controller.setQuality(qualities[0]);
 ```
 
-### Using the Widget
+### With Subtitles
 
 ```dart
-AdvancedMediaPlayerWidget(
-  controller: controller,
-  uiConfig: const PlayerUIConfiguration(
-    showControls: true,
-    autoHideControls: true,
+// Add subtitle track
+await _controller.addSubtitleTrack(
+  SubtitleTrack(
+    id: 'english',
+    language: 'en',
+    label: 'English',
+    content: srtContent,
+    format: SubtitleFormat.srt,
   ),
-)
+);
+
+// Enable subtitles
+final tracks = _controller.availableSubtitleTracks;
+await _controller.setSubtitleTrack(tracks.first);
+
+// Customize style
+_controller.setSubtitleStyle(
+  SubtitleStyle(
+    fontSize: 18,
+    textColor: Colors.white,
+    backgroundColor: Colors.black54,
+  ),
+);
 ```
 
-### Custom Controls
+### With Gesture Controls
 
 ```dart
-AdvancedMediaPlayerWidget(
-  controller: controller,
-  customControls: YourCustomControlsWidget(
-    controller: controller,
+await _controller.initialize(
+  source,
+  config: PlayerConfiguration(
+    gestureConfig: GestureConfiguration(
+      doubleTapToSeek: true,
+      seekIncrement: Duration(seconds: 10),
+      swipeToAdjustBrightness: true,
+      swipeToAdjustVolume: true,
+      swipeToSeek: true,
+    ),
   ),
-)
+);
 ```
 
 ## Platform Setup
 
 ### Android
 
-Add to `android/app/build.gradle`:
+Add to `android/app/src/main/AndroidManifest.xml`:
 
-```gradle
-dependencies {
-    implementation 'androidx.media3:media3-exoplayer:1.2.0'
-    implementation 'androidx.media3:media3-ui:1.2.0'
-}
+```xml
+<uses-permission android:name="android.permission.INTERNET"/>
 ```
 
 ### iOS
 
-Add to `ios/Podfile`:
+Add to `ios/Runner/Info.plist`:
 
-```ruby
-platform :ios, '12.0'
+```xml
+<key>NSAppTransportSecurity</key>
+<dict>
+    <key>NSAllowsArbitraryLoads</key>
+    <true/>
+</dict>
 ```
 
 ### Web
 
-No additional setup required. Uses HTML5 video element.
+Add to `web/index.html`:
 
-## Advanced Usage
-
-### Quality Management
-
-```dart
-// Get available qualities
-final qualities = controller.availableQualities;
-
-// Set specific quality
-await controller.setQuality(qualities[1]);
-
-// Enable auto quality
-await controller.enableAutoQuality(true);
+```html
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 ```
 
-### Subtitle Support
+See [Platform Setup Guide](PLATFORM_SETUP.md) for detailed instructions.
 
-```dart
-// Load subtitle from content
-await controller.loadSubtitle(
-  subtitleContent,
-  SubtitleFormat.srt,
-);
+## Examples
 
-// Get available subtitle tracks
-final tracks = await controller.availableSubtitles;
+The package includes comprehensive examples:
 
-// Set subtitle track
-await controller.setSubtitleTrack(tracks.first);
+- **Basic Playback** - Simple video playback
+- **Quality Selection** - Adaptive streaming with quality control
+- **Subtitles** - Multi-format subtitle support
+- **Picture-in-Picture** - PiP mode for multitasking
+- **Fullscreen** - Fullscreen with orientation support
+- **Gesture Controls** - Touch gestures for playback control
+- **Playback Speed** - Speed adjustment with pitch correction
+- **Custom UI** - Build your own player interface
+
+Run the example app:
+
+```bash
+cd example
+flutter run
 ```
 
-### Fullscreen Mode
+## Documentation
 
-```dart
-// Toggle fullscreen
-await controller.toggleFullscreen();
+- [API Documentation](API_DOCUMENTATION.md) - Complete API reference
+- [Migration Guide](MIGRATION_GUIDE.md) - Migrate from better_player
+- [Platform Setup](PLATFORM_SETUP.md) - Platform-specific configuration
 
-// Enter fullscreen
-await controller.enterFullscreen();
+## Platform Support
 
-// Exit fullscreen
-await controller.exitFullscreen();
+| Platform | Player Engine | Minimum Version | Status |
+|----------|--------------|-----------------|--------|
+| Android  | ExoPlayer    | API 21 (5.0)    | ✅ Stable |
+| iOS      | AVPlayer     | iOS 12.0        | ✅ Stable |
+| Web      | HTML5 Video  | Modern browsers | ✅ Stable |
+| Windows  | Media Foundation | Windows 10  | ✅ Stable |
+| macOS    | AVPlayer     | macOS 10.13     | ✅ Stable |
+| Linux    | GStreamer    | Ubuntu 18.04+   | ✅ Stable |
 
-// Check fullscreen state
-final isFullscreen = controller.isFullscreen;
-```
+## Format Support
 
-### Buffer Management
+| Format | Android | iOS | Web | Desktop |
+|--------|---------|-----|-----|---------|
+| MP4    | ✅      | ✅  | ✅  | ✅      |
+| HLS    | ✅      | ✅  | ✅* | ✅      |
+| DASH   | ✅      | ❌  | ❌  | ✅      |
+| MP3    | ✅      | ✅  | ✅  | ✅      |
+| AAC    | ✅      | ✅  | ✅  | ✅      |
 
-```dart
-// Configure buffer settings
-const config = PlayerConfiguration(
-  bufferConfig: BufferConfiguration(
-    minBufferDuration: Duration(seconds: 5),
-    maxBufferDuration: Duration(seconds: 30),
-    adaptiveBuffering: true,
-  ),
-);
+*Web HLS requires hls.js
 
-// Monitor buffer state
-controller.bufferPercentageStream.listen((percentage) {
-  print('Buffer: $percentage%');
-});
-```
+## Feature Comparison
+
+| Feature | advanced_media_player | better_player | video_player |
+|---------|----------------------|---------------|--------------|
+| Cross-platform | ✅ (6 platforms) | ✅ (3 platforms) | ✅ (6 platforms) |
+| Quality selection | ✅ Auto + Manual | ✅ Manual | ❌ |
+| Subtitles | ✅ SRT/VTT/ASS | ✅ SRT/VTT | ❌ |
+| Gesture controls | ✅ Built-in | ❌ | ❌ |
+| PiP mode | ✅ | ✅ | ❌ |
+| Playback speed | ✅ 0.25x-2.0x | ✅ | ✅ |
+| Error recovery | ✅ Automatic | ⚠️ Limited | ❌ |
+| Type safety | ✅ Strongly typed | ⚠️ Partial | ✅ |
+| Desktop support | ✅ | ❌ | ✅ |
+| Active development | ✅ | ⚠️ | ✅ |
+
+## Advanced Features
 
 ### Error Handling
 
 ```dart
-controller.errorStream.listen((error) {
-  print('Error: ${error.code} - ${error.message}');
-  
-  if (error.isRecoverable) {
-    // Attempt recovery
+_controller.errorStream.listen((error) {
+  switch (error.code) {
+    case PlayerErrorCode.networkError:
+      showSnackBar('Network error');
+      break;
+    case PlayerErrorCode.sourceNotFound:
+      showSnackBar('Video not found');
+      break;
+    default:
+      showSnackBar('Error: ${error.message}');
   }
 });
 ```
 
-## API Reference
-
-### AdvancedMediaPlayerController
-
-Main controller for media playback operations.
-
-#### Methods
-
-- `initialize(MediaSource source, {PlayerConfiguration? config})` - Initialize player
-- `play()` - Start playback
-- `pause()` - Pause playback
-- `stop()` - Stop playback
-- `seekTo(Duration position)` - Seek to position
-- `setPlaybackSpeed(double speed)` - Set playback speed
-- `setQuality(VideoQuality quality)` - Set video quality
-- `loadSubtitle(String content, SubtitleFormat format)` - Load subtitles
-- `toggleFullscreen()` - Toggle fullscreen mode
-- `dispose()` - Release resources
-
-#### Streams
-
-- `playerStateStream` - Player state changes
-- `positionStream` - Current playback position
-- `durationStream` - Total media duration
-- `bufferStateStream` - Buffer state changes
-- `errorStream` - Player errors
-- `bufferPercentageStream` - Buffer percentage
-- `subtitleCueStream` - Current subtitle cue
-
-### MediaSource
-
-Base class for media sources.
-
-- `NetworkMediaSource(String url)` - Network URL
-- `FileMediaSource(String path)` - Local file
-- `AssetMediaSource(String path)` - Asset file
-
-### PlayerConfiguration
-
-Configuration options for the player.
+### State Management
 
 ```dart
-const PlayerConfiguration({
-  bool autoPlay = false,
-  bool looping = false,
-  double initialPlaybackSpeed = 1.0,
-  Duration? startPosition,
-  BufferConfiguration bufferConfig = const BufferConfiguration(),
-})
+_controller.playerStateStream.listen((state) {
+  switch (state) {
+    case PlayerState.playing:
+      print('Playing');
+      break;
+    case PlayerState.paused:
+      print('Paused');
+      break;
+    case PlayerState.buffering:
+      print('Buffering');
+      break;
+    case PlayerState.completed:
+      print('Completed');
+      break;
+    default:
+      break;
+  }
+});
 ```
 
-## Examples
+### Custom UI
 
-Check out the [example](example/) directory for complete examples:
-
-- Basic playback
-- Quality selection
-- Subtitle support
-- Custom UI
-- Fullscreen mode
-- Playback speed control
+```dart
+Stack(
+  children: [
+    AdvancedMediaPlayerWidget(
+      controller: _controller,
+      showDefaultControls: false,
+    ),
+    Positioned(
+      bottom: 0,
+      left: 0,
+      right: 0,
+      child: CustomControlBar(controller: _controller),
+    ),
+  ],
+)
+```
 
 ## Performance
 
-The player is optimized for:
-- Minimal memory usage
-- Smooth 60fps UI rendering
 - Efficient resource management
-- Low battery consumption
+- Automatic buffer optimization
+- 60fps UI rendering
+- Low memory footprint
+- Battery-friendly playback
 
 ## Testing
 
-The package includes comprehensive test coverage:
-- Unit tests for all components
-- Property-based tests for core functionality
-- Platform integration tests
+The package includes comprehensive tests:
+
+- Unit tests for core functionality
+- Property-based tests for correctness
+- Integration tests for platform implementations
+- Widget tests for UI components
 
 Run tests:
 
@@ -293,38 +364,89 @@ flutter test
 
 ## Contributing
 
-Contributions are welcome! Please read our [contributing guidelines](CONTRIBUTING.md) first.
+Contributions are welcome! Please read our [Contributing Guide](CONTRIBUTING.md) before submitting PRs.
+
+### Development Setup
+
+```bash
+# Clone the repository
+git clone https://github.com/yourusername/advanced_media_player.git
+
+# Install dependencies
+flutter pub get
+
+# Run tests
+flutter test
+
+# Run example
+cd example
+flutter run
+```
+
+## Roadmap
+
+### Current (v1.0)
+- ✅ Core playback functionality
+- ✅ Quality management
+- ✅ Subtitle support
+- ✅ Gesture controls
+- ✅ Cross-platform support
+
+### Planned (v1.1)
+- 🔄 Playlist management
+- 🔄 Casting support (Chromecast, AirPlay)
+- 🔄 Advanced analytics
+- 🔄 DRM support
+
+### Future
+- 📋 Background audio playback
+- 📋 Media notifications
+- 📋 Audio focus handling
+- 📋 360° video support
+
+## FAQ
+
+**Q: Does it work on all platforms?**  
+A: Yes, it supports Android, iOS, Web, Windows, macOS, and Linux.
+
+**Q: Can I customize the UI?**  
+A: Yes, you can use the default UI or build completely custom controls.
+
+**Q: Does it support HLS/DASH?**  
+A: Yes, HLS is supported on all platforms. DASH is supported on Android and Desktop.
+
+**Q: How do I migrate from better_player?**  
+A: See our [Migration Guide](MIGRATION_GUIDE.md) for step-by-step instructions.
+
+**Q: Is PiP supported?**  
+A: Yes, on Android 8.0+ and iOS 14.0+.
+
+**Q: Can I use it for audio-only playback?**  
+A: Yes, it supports audio formats (MP3, AAC) without video surface.
 
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
-## Roadmap
+## Acknowledgments
 
-### v0.2.0
-- Picture-in-Picture mode
-- Playlist management
-- Background audio playback
-
-### v0.3.0
-- Chromecast support
-- AirPlay support
-- Advanced analytics
-
-### v1.0.0
-- DRM support (Widevine, FairPlay)
-- Desktop platform support
-- Performance optimizations
+- Built with Flutter
+- Uses ExoPlayer on Android
+- Uses AVPlayer on iOS
+- Uses HTML5 Video on Web
+- Uses native players on Desktop
 
 ## Support
 
-- [Documentation](https://github.com/yourusername/advanced_media_player/wiki)
-- [Issue Tracker](https://github.com/yourusername/advanced_media_player/issues)
-- [Discussions](https://github.com/yourusername/advanced_media_player/discussions)
+- 📖 [Documentation](API_DOCUMENTATION.md)
+- 💬 [Discussions](https://github.com/yourusername/advanced_media_player/discussions)
+- 🐛 [Issue Tracker](https://github.com/yourusername/advanced_media_player/issues)
+- 📧 Email: support@example.com
 
-## Acknowledgments
+## Sponsors
 
-Built with Flutter and powered by:
-- ExoPlayer (Android)
-- AVPlayer (iOS)
-- HTML5 Video (Web)
+Support this project by becoming a sponsor. Your logo will show up here with a link to your website.
+
+---
+
+Made with ❤️ by the Advanced Media Player team

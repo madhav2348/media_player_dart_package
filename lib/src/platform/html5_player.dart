@@ -5,6 +5,7 @@ import '../models/player_state.dart';
 import '../models/player_error.dart';
 import 'platform_player.dart';
 import 'hls_support.dart';
+import 'error_mapper.dart';
 
 /// HTML5 video element implementation of PlatformPlayer for Web platform
 class Html5Player implements PlatformPlayer {
@@ -16,6 +17,7 @@ class Html5Player implements PlatformPlayer {
   final _durationController = StreamController<Duration>.broadcast();
   final _bufferController = StreamController<BufferState>.broadcast();
   final _errorController = StreamController<PlayerError>.broadcast();
+  final _qualityChangeController = StreamController<int>.broadcast();
 
   PlayerState _currentState = PlayerState.idle;
   Timer? _positionTimer;
@@ -24,6 +26,9 @@ class Html5Player implements PlatformPlayer {
 
   /// Get the underlying video element (for rendering)
   html.VideoElement? get videoElement => _videoElement;
+  
+  /// Stream of quality level changes (HLS only)
+  Stream<int> get qualityChangeStream => _qualityChangeController.stream;
 
   @override
   Future<void> initialize(MediaSource source) async {
@@ -48,38 +53,49 @@ class Html5Player implements PlatformPlayer {
       } else if (HlsSupport.isHlsJsAvailable()) {
         // Use HLS.js for browsers without native HLS support
         try {
-          _hlsInstance = HlsSupport.attachHls(_videoElement!, url);
+          _hlsInstance = HlsSupport.attachHls(
+            _videoElement!, 
+            url,
+            onQualityChange: (level) {
+              _qualityChangeController.add(level);
+            },
+          );
           _usingHls = true;
         } catch (e) {
-          _errorController.add(PlayerError(
-            code: PlayerErrorCode.unsupportedFormat,
-            message: 'Failed to initialize HLS playback',
-            technicalDetails: e.toString(),
-            timestamp: DateTime.now(),
-            isRecoverable: false,
-          ));
+          final error = ErrorMapper.mapException(
+            e,
+            defaultMessage: 'Failed to initialize HLS playback',
+            defaultCode: PlayerErrorCode.unsupportedFormat,
+            context: {
+              'url': url,
+              'operation': 'hls_initialization',
+            },
+          );
+          _errorController.add(error);
           return;
         }
       } else {
         // HLS not supported
-        _errorController.add(PlayerError(
-          code: PlayerErrorCode.unsupportedFormat,
-          message: 'HLS format not supported in this browser. Please include hls.js library.',
-          technicalDetails: 'HLS.js library not found',
-          timestamp: DateTime.now(),
-          isRecoverable: false,
-        ));
+        final error = ErrorMapper.createUnsupportedFormatError(
+          format: 'HLS',
+          context: {
+            'url': url,
+            'reason': 'HLS.js library not found',
+          },
+        );
+        _errorController.add(error);
         return;
       }
     } else if (HlsSupport.isDashUrl(url)) {
       // DASH support would require dash.js
-      _errorController.add(PlayerError(
-        code: PlayerErrorCode.unsupportedFormat,
-        message: 'DASH format not yet supported. Please include dash.js library.',
-        technicalDetails: 'DASH.js integration pending',
-        timestamp: DateTime.now(),
-        isRecoverable: false,
-      ));
+      final error = ErrorMapper.createUnsupportedFormatError(
+        format: 'DASH',
+        context: {
+          'url': url,
+          'reason': 'DASH.js integration pending',
+        },
+      );
+      _errorController.add(error);
       return;
     } else {
       // Standard formats (MP4, WebM, MP3, AAC, etc.)
@@ -200,52 +216,17 @@ class Html5Player implements PlatformPlayer {
     PlayerError playerError;
 
     if (error != null) {
-      switch (error.code) {
-        case html.MediaError.MEDIA_ERR_ABORTED:
-          playerError = PlayerError(
-            code: PlayerErrorCode.unknown,
-            message: 'Media loading aborted',
-            technicalDetails: 'MEDIA_ERR_ABORTED',
-            timestamp: DateTime.now(),
-            isRecoverable: true,
-          );
-          break;
-        case html.MediaError.MEDIA_ERR_NETWORK:
-          playerError = PlayerError(
-            code: PlayerErrorCode.networkError,
-            message: 'Network error while loading media',
-            technicalDetails: 'MEDIA_ERR_NETWORK',
-            timestamp: DateTime.now(),
-            isRecoverable: true,
-          );
-          break;
-        case html.MediaError.MEDIA_ERR_DECODE:
-          playerError = PlayerError(
-            code: PlayerErrorCode.decodingError,
-            message: 'Error decoding media',
-            technicalDetails: 'MEDIA_ERR_DECODE',
-            timestamp: DateTime.now(),
-            isRecoverable: false,
-          );
-          break;
-        case html.MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
-          playerError = PlayerError(
-            code: PlayerErrorCode.unsupportedFormat,
-            message: 'Media format not supported',
-            technicalDetails: 'MEDIA_ERR_SRC_NOT_SUPPORTED',
-            timestamp: DateTime.now(),
-            isRecoverable: false,
-          );
-          break;
-        default:
-          playerError = PlayerError(
-            code: PlayerErrorCode.unknown,
-            message: 'Unknown media error',
-            technicalDetails: 'Error code: ${error.code}',
-            timestamp: DateTime.now(),
-            isRecoverable: false,
-          );
-      }
+      final errorMessage = _getMediaErrorMessage(error.code);
+      playerError = ErrorMapper.mapWebMediaError(
+        error.code,
+        errorMessage,
+        originalError: error,
+        context: {
+          'url': _videoElement?.src,
+          'networkState': _videoElement?.networkState,
+          'readyState': _videoElement?.readyState,
+        },
+      );
     } else {
       playerError = PlayerError(
         code: PlayerErrorCode.unknown,
@@ -257,6 +238,21 @@ class Html5Player implements PlatformPlayer {
 
     _updateState(PlayerState.error);
     _errorController.add(playerError);
+  }
+
+  String _getMediaErrorMessage(int code) {
+    switch (code) {
+      case html.MediaError.MEDIA_ERR_ABORTED:
+        return 'Media loading aborted';
+      case html.MediaError.MEDIA_ERR_NETWORK:
+        return 'Network error while loading media';
+      case html.MediaError.MEDIA_ERR_DECODE:
+        return 'Error decoding media';
+      case html.MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
+        return 'Media format not supported';
+      default:
+        return 'Unknown media error';
+    }
   }
 
   void _updateState(PlayerState newState) {
@@ -318,13 +314,17 @@ class Html5Player implements PlatformPlayer {
     try {
       await _videoElement!.play();
     } catch (e) {
-      _errorController.add(PlayerError(
-        code: PlayerErrorCode.unknown,
-        message: 'Failed to start playback',
-        technicalDetails: e.toString(),
-        timestamp: DateTime.now(),
-        isRecoverable: true,
-      ));
+      final error = ErrorMapper.mapException(
+        e,
+        defaultMessage: 'Failed to start playback',
+        defaultCode: PlayerErrorCode.unknown,
+        context: {
+          'operation': 'play',
+          'url': _videoElement?.src,
+        },
+      );
+      _errorController.add(error);
+      rethrow;
     }
   }
 
@@ -428,6 +428,7 @@ class Html5Player implements PlatformPlayer {
     await _durationController.close();
     await _bufferController.close();
     await _errorController.close();
+    await _qualityChangeController.close();
   }
 
   @override
@@ -450,16 +451,43 @@ class Html5Player implements PlatformPlayer {
     // If using HLS.js, we can switch quality levels
     if (_usingHls && _hlsInstance != null) {
       try {
+        // Store current position for preservation
+        final currentTime = _videoElement?.currentTime ?? 0;
+        final wasPlaying = _videoElement?.paused == false;
+        
         final levelIndex = int.tryParse(qualityId);
         if (levelIndex != null) {
-          if (levelIndex == -1) {
+          if (levelIndex == -1 || qualityId == 'auto') {
             HlsSupport.enableHlsAutoQuality(_hlsInstance);
           } else {
             HlsSupport.setHlsQuality(_hlsInstance, levelIndex);
           }
+          
+          // Wait a bit for quality switch to take effect
+          await Future.delayed(const Duration(milliseconds: 100));
+          
+          // Preserve position after quality switch
+          if (_videoElement != null && currentTime > 0) {
+            _videoElement!.currentTime = currentTime;
+          }
+          
+          // Resume playback if it was playing
+          if (wasPlaying && _videoElement != null) {
+            await _videoElement!.play();
+          }
         }
       } catch (e) {
         print('Error setting quality: $e');
+        final error = ErrorMapper.mapException(
+          e,
+          defaultMessage: 'Failed to switch quality',
+          defaultCode: PlayerErrorCode.unknown,
+          context: {
+            'operation': 'setQuality',
+            'qualityId': qualityId,
+          },
+        );
+        _errorController.add(error);
       }
     } else {
       // HTML5 video doesn't have built-in quality switching for non-HLS
@@ -472,20 +500,34 @@ class Html5Player implements PlatformPlayer {
     // If using HLS.js, we can get quality levels
     if (_usingHls && _hlsInstance != null) {
       try {
-        final qualities = HlsSupport.getHlsQualities(_hlsInstance);
-        return qualities.map((q) => VideoQuality(
+        final qualitiesData = HlsSupport.getHlsQualities(_hlsInstance);
+        final qualities = qualitiesData.map((q) => VideoQuality(
           id: q['id'] as String,
           width: q['width'] as int,
           height: q['height'] as int,
           bitrate: q['bitrate'] as int,
           label: q['label'] as String,
         )).toList();
+        
+        // Add auto quality option
+        if (qualities.isNotEmpty) {
+          qualities.insert(0, const VideoQuality(
+            id: 'auto',
+            width: 0,
+            height: 0,
+            bitrate: 0,
+            label: 'Auto',
+          ));
+        }
+        
+        return qualities;
       } catch (e) {
         print('Error getting qualities: $e');
       }
     }
     
     // HTML5 video doesn't expose quality information directly
+    // Return empty list for non-HLS streams
     return [];
   }
 
