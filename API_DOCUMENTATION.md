@@ -1065,3 +1065,324 @@ For issues, feature requests, or questions:
 - GitHub: [repository_url]
 - Documentation: [docs_url]
 - Examples: See `example/` directory
+
+
+---
+
+## Audio-Only Playback Features
+
+### Background Audio Playback
+
+Enable audio to continue playing when the app is backgrounded.
+
+#### Configuration
+
+```dart
+final controller = AdvancedMediaPlayerController(
+  platformPlayer: PlatformPlayerFactory.create(),
+  backgroundConfig: BackgroundConfiguration(
+    enableBackgroundPlayback: true,
+    pauseVideoOnBackground: true,
+  ),
+);
+```
+
+#### BackgroundConfiguration
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `enableBackgroundPlayback` | `bool` | `false` | Enable audio playback in background |
+| `pauseVideoOnBackground` | `bool` | `true` | Pause video track when backgrounded |
+| `autoEnterPipOnBackground` | `bool` | `false` | Auto-enter PiP when backgrounding |
+| `pauseOnAppPause` | `bool` | `false` | Pause on app pause events |
+
+### Platform Media Controls
+
+Integrate with platform media controls (lock screen, notification, etc.).
+
+#### Configuration
+
+```dart
+final controller = AdvancedMediaPlayerController(
+  platformPlayer: PlatformPlayerFactory.create(),
+  mediaControlsConfig: MediaControlsConfiguration(
+    showPlayPause: true,
+    showSeekForward: true,
+    showSeekBackward: true,
+    seekIncrement: Duration(seconds: 10),
+  ),
+);
+```
+
+#### MediaControlsConfiguration
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `showPlayPause` | `bool` | `true` | Show play/pause button |
+| `showNext` | `bool` | `false` | Show next track button |
+| `showPrevious` | `bool` | `false` | Show previous track button |
+| `showSeekForward` | `bool` | `true` | Show seek forward button |
+| `showSeekBackward` | `bool` | `true` | Show seek backward button |
+| `showStop` | `bool` | `false` | Show stop button |
+| `seekIncrement` | `Duration` | `10s` | Seek increment duration |
+
+#### Setting Media Metadata
+
+```dart
+await controller.updateMediaMetadata(
+  MediaMetadata(
+    title: 'Song Title',
+    artist: 'Artist Name',
+    album: 'Album Name',
+    artworkUrl: 'https://example.com/artwork.jpg',
+    duration: Duration(minutes: 3, seconds: 45),
+  ),
+);
+```
+
+#### MediaMetadata
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `title` | `String` | Yes | Media title |
+| `artist` | `String?` | No | Artist or author name |
+| `album` | `String?` | No | Album name |
+| `artworkUrl` | `String?` | No | Artwork/thumbnail URL |
+| `duration` | `Duration?` | No | Media duration |
+
+#### Media Control Methods
+
+```dart
+// Show media controls
+await controller.showMediaControls();
+
+// Hide media controls
+await controller.hideMediaControls();
+
+// Check if initialized
+bool isInitialized = controller.areMediaControlsInitialized;
+
+// Listen to control actions
+controller.mediaControlActionStream?.listen((action) {
+  switch (action) {
+    case MediaControlAction.play:
+      // Handle play
+      break;
+    case MediaControlAction.pause:
+      // Handle pause
+      break;
+    // ... other actions
+  }
+});
+```
+
+#### MediaControlAction Enum
+
+- `play`: Play action
+- `pause`: Pause action
+- `stop`: Stop action
+- `next`: Next track action
+- `previous`: Previous track action
+- `seekForward`: Seek forward action
+- `seekBackward`: Seek backward action
+
+### Audio Focus Handling
+
+Manage audio focus for proper behavior with system audio events.
+
+#### Configuration
+
+```dart
+final controller = AdvancedMediaPlayerController(
+  platformPlayer: PlatformPlayerFactory.create(),
+  audioFocusConfig: AudioFocusConfiguration(
+    onFocusLoss: AudioFocusBehavior.pause,
+    onFocusLossTransient: AudioFocusBehavior.pause,
+    onFocusLossTransientCanDuck: AudioFocusBehavior.duck,
+    autoResumeOnGain: true,
+    duckVolume: 0.3,
+  ),
+);
+```
+
+#### AudioFocusConfiguration
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `onFocusLoss` | `AudioFocusBehavior` | `pause` | Behavior on permanent focus loss |
+| `onFocusLossTransient` | `AudioFocusBehavior` | `pause` | Behavior on temporary focus loss |
+| `onFocusLossTransientCanDuck` | `AudioFocusBehavior` | `duck` | Behavior when can duck |
+| `autoResumeOnGain` | `bool` | `true` | Auto-resume when focus regained |
+| `duckVolume` | `double` | `0.3` | Volume level when ducking (0.0-1.0) |
+
+#### AudioFocusBehavior Enum
+
+- `pause`: Pause playback when focus is lost
+- `duck`: Lower volume when focus is lost
+- `ignore`: Continue playback normally
+
+#### AudioFocusChange Enum
+
+- `gain`: Audio focus gained
+- `loss`: Audio focus lost permanently
+- `lossTransient`: Audio focus lost temporarily
+- `lossTransientCanDuck`: Audio focus lost but can duck
+
+#### Audio Focus Methods
+
+```dart
+// Check if has audio focus
+bool hasFocus = controller.hasAudioFocus;
+
+// Listen to focus changes
+controller.audioFocusChangeStream?.listen((change) {
+  switch (change) {
+    case AudioFocusChange.gain:
+      print('Audio focus gained');
+      break;
+    case AudioFocusChange.loss:
+      print('Audio focus lost');
+      break;
+    case AudioFocusChange.lossTransient:
+      print('Audio focus lost temporarily');
+      break;
+    case AudioFocusChange.lossTransientCanDuck:
+      print('Audio focus lost, ducking');
+      break;
+  }
+});
+
+// Handle focus change manually (usually handled automatically)
+controller.handleAudioFocusChange(AudioFocusChange.loss);
+```
+
+### Complete Audio Playback Example
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:advanced_media_player/advanced_media_player.dart';
+
+class AudioPlayerExample extends StatefulWidget {
+  @override
+  _AudioPlayerExampleState createState() => _AudioPlayerExampleState();
+}
+
+class _AudioPlayerExampleState extends State<AudioPlayerExample> {
+  late AdvancedMediaPlayerController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializePlayer();
+  }
+
+  Future<void> _initializePlayer() async {
+    // Create controller with audio features
+    _controller = AdvancedMediaPlayerController(
+      platformPlayer: PlatformPlayerFactory.create(),
+      backgroundConfig: BackgroundConfiguration(
+        enableBackgroundPlayback: true,
+        pauseVideoOnBackground: true,
+      ),
+      audioFocusConfig: AudioFocusConfiguration(
+        onFocusLoss: AudioFocusBehavior.pause,
+        onFocusLossTransient: AudioFocusBehavior.pause,
+        onFocusLossTransientCanDuck: AudioFocusBehavior.duck,
+        autoResumeOnGain: true,
+        duckVolume: 0.3,
+      ),
+      mediaControlsConfig: MediaControlsConfiguration(
+        showPlayPause: true,
+        showSeekForward: true,
+        showSeekBackward: true,
+        seekIncrement: Duration(seconds: 10),
+      ),
+    );
+
+    // Initialize with audio source
+    await _controller.initialize(
+      NetworkMediaSource('https://example.com/audio.mp3'),
+      config: PlayerConfiguration(autoPlay: false),
+    );
+
+    // Set metadata
+    await _controller.updateMediaMetadata(
+      MediaMetadata(
+        title: 'My Audio Track',
+        artist: 'Artist Name',
+        album: 'Album Name',
+      ),
+    );
+
+    // Show media controls
+    await _controller.showMediaControls();
+
+    // Listen to audio focus changes
+    _controller.audioFocusChangeStream?.listen((change) {
+      print('Audio focus: $change');
+    });
+
+    // Listen to media control actions
+    _controller.mediaControlActionStream?.listen((action) {
+      print('Media control: $action');
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Audio Player')),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            ElevatedButton(
+              onPressed: () => _controller.play(),
+              child: Text('Play'),
+            ),
+            ElevatedButton(
+              onPressed: () => _controller.pause(),
+              child: Text('Pause'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+```
+
+### Platform-Specific Requirements
+
+#### Android
+
+Add to `android/app/src/main/AndroidManifest.xml`:
+
+```xml
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.WAKE_LOCK" />
+<uses-permission android:name="android.permission.MEDIA_CONTENT_CONTROL" />
+```
+
+#### iOS
+
+Add to `ios/Runner/Info.plist`:
+
+```xml
+<key>UIBackgroundModes</key>
+<array>
+    <string>audio</string>
+</array>
+```
+
+### See Also
+
+- [Audio Playback Guide](AUDIO_PLAYBACK.md) - Detailed guide for audio features
+- [Getting Started](GETTING_STARTED.md) - Basic setup and usage
+- [Platform Setup](PLATFORM_SETUP.md) - Platform-specific configuration

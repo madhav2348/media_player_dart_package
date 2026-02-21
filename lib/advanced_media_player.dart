@@ -24,6 +24,8 @@ export 'src/core/lifecycle_manager.dart';
 export 'src/core/cast_controller.dart';
 export 'src/core/chromecast_provider.dart';
 export 'src/core/airplay_provider.dart';
+export 'src/core/audio_focus_manager.dart';
+export 'src/core/media_controls_manager.dart';
 export 'src/widgets/advanced_media_player_widget.dart';
 export 'src/widgets/player_control_bar.dart';
 export 'src/widgets/quality_selector.dart';

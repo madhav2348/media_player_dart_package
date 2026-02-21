@@ -32,6 +32,13 @@ A comprehensive, cross-platform Flutter media player package with YouTube-like f
 - Fullscreen mode
 - Picture-in-Picture (Android 8.0+, iOS 14.0+)
 
+🎵 **Audio Features**
+- Background audio playback
+- Platform media controls (lock screen, notification)
+- Audio focus handling
+- Automatic pause/resume on interruptions
+- Volume ducking support
+
 🖥️ **Cross-Platform**
 - Android (API 21+)
 - iOS (12.0+)
@@ -226,6 +233,8 @@ The package includes comprehensive examples:
 - **Gesture Controls** - Touch gestures for playback control
 - **Playback Speed** - Speed adjustment with pitch correction
 - **Custom UI** - Build your own player interface
+- **Audio Playback** - Background audio with media controls
+- **Casting** - Chromecast and AirPlay support
 
 Run the example app:
 
@@ -237,6 +246,8 @@ flutter run
 ## Documentation
 
 - [API Documentation](API_DOCUMENTATION.md) - Complete API reference
+- [Getting Started Guide](GETTING_STARTED.md) - Quick start and basic usage
+- [Audio Playback Guide](AUDIO_PLAYBACK.md) - Background audio and media controls
 - [Migration Guide](MIGRATION_GUIDE.md) - Migrate from better_player
 - [Platform Setup](PLATFORM_SETUP.md) - Platform-specific configuration
 

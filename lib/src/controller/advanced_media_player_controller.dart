@@ -17,6 +17,8 @@ import '../core/pip_controller.dart';
 import '../core/visibility_manager.dart';
 import '../core/lifecycle_manager.dart';
 import '../core/cast_controller.dart';
+import '../core/audio_focus_manager.dart';
+import '../core/media_controls_manager.dart';
 
 /// Main controller for the Advanced Media Player
 class AdvancedMediaPlayerController {
@@ -39,6 +41,8 @@ class AdvancedMediaPlayerController {
   VisibilityManager? _visibilityManager;
   LifecycleManager? _lifecycleManager;
   CastController? _castController;
+  AudioFocusManager? _audioFocusManager;
+  MediaControlsManager? _mediaControlsManager;
 
   VideoQuality? _currentQuality;
   List<VideoQuality> _availableQualities = [];
@@ -57,12 +61,16 @@ class AdvancedMediaPlayerController {
     VisibilityConfiguration? visibilityConfig,
     BackgroundConfiguration? backgroundConfig,
     CastConfiguration? castConfig,
+    AudioFocusConfiguration? audioFocusConfig,
+    MediaControlsConfiguration? mediaControlsConfig,
   }) : _platformPlayer = platformPlayer {
     _fullscreenController = FullscreenController(config: fullscreenConfig);
     _pipController = PipController(config: pipConfig ?? const PipConfiguration());
     _visibilityManager = VisibilityManager(config: visibilityConfig);
     _lifecycleManager = LifecycleManager(config: backgroundConfig);
     _castController = CastController(config: castConfig ?? const CastConfiguration());
+    _audioFocusManager = AudioFocusManager(config: audioFocusConfig);
+    _mediaControlsManager = MediaControlsManager(config: mediaControlsConfig);
     
     // Setup visibility callbacks
     _visibilityManager?.setCallbacks(
@@ -78,6 +86,22 @@ class AdvancedMediaPlayerController {
       onBackground: _handleBackground,
       onForeground: _handleForeground,
       onEnterPip: _handleAutoEnterPip,
+    );
+    
+    // Setup audio focus callbacks
+    _audioFocusManager?.setCallbacks(
+      onPause: _handleAudioFocusPause,
+      onResume: _handleAudioFocusResume,
+      onVolumeChange: _handleAudioFocusVolumeChange,
+    );
+    
+    // Setup media controls callbacks
+    _mediaControlsManager?.setCallbacks(
+      onPlay: _handleMediaControlPlay,
+      onPause: _handleMediaControlPause,
+      onStop: _handleMediaControlStop,
+      onSeekForward: _handleMediaControlSeekForward,
+      onSeekBackward: _handleMediaControlSeekBackward,
     );
   }
 
@@ -211,6 +235,14 @@ class AdvancedMediaPlayerController {
   Future<void> play() async {
     _ensureInitialized();
     
+    // Request audio focus before playing
+    if (_audioFocusManager != null) {
+      final granted = await _audioFocusManager!.requestAudioFocus();
+      if (!granted) {
+        print('Audio focus not granted, playing anyway');
+      }
+    }
+    
     await _errorRecoveryManager!.executeWithRetry(
       operationId: 'play',
       operation: () => _platformPlayer!.play(),
@@ -226,18 +258,46 @@ class AdvancedMediaPlayerController {
         print('Retrying play operation (attempt $attempt)...');
       },
     );
+    
+    // Update media controls
+    if (_mediaControlsManager != null && _mediaControlsManager!.isInitialized) {
+      await _mediaControlsManager!.updatePlaybackState(
+        isPlaying: true,
+        position: _currentPosition,
+        playbackSpeed: _playbackSpeed,
+      );
+    }
   }
 
   /// Pause playback
   Future<void> pause() async {
     _ensureInitialized();
     await _platformPlayer!.pause();
+    
+    // Update media controls
+    if (_mediaControlsManager != null && _mediaControlsManager!.isInitialized) {
+      await _mediaControlsManager!.updatePlaybackState(
+        isPlaying: false,
+        position: _currentPosition,
+        playbackSpeed: _playbackSpeed,
+      );
+    }
   }
 
   /// Stop playback and reset position
   Future<void> stop() async {
     _ensureInitialized();
     await _platformPlayer!.stop();
+    
+    // Abandon audio focus
+    if (_audioFocusManager != null) {
+      await _audioFocusManager!.abandonAudioFocus();
+    }
+    
+    // Hide media controls
+    if (_mediaControlsManager != null && _mediaControlsManager!.isInitialized) {
+      await _mediaControlsManager!.hide();
+    }
   }
 
   /// Seek to a specific position
@@ -330,6 +390,12 @@ class AdvancedMediaPlayerController {
     // Dispose cast controller
     _castController?.dispose();
 
+    // Dispose audio focus manager
+    _audioFocusManager?.dispose();
+    
+    // Dispose media controls manager
+    await _mediaControlsManager?.dispose();
+
     // Close all stream controllers
     await _bufferPercentageController.close();
     await _subtitleCueController.close();
@@ -349,6 +415,8 @@ class AdvancedMediaPlayerController {
     _visibilityManager = null;
     _lifecycleManager = null;
     _castController = null;
+    _audioFocusManager = null;
+    _mediaControlsManager = null;
     _currentQuality = null;
     _availableQualities = [];
   }
@@ -728,6 +796,105 @@ class AdvancedMediaPlayerController {
   /// Check if app is in foreground
   bool get isInForeground => _lifecycleManager?.isInForeground ?? true;
 
+  // Audio focus functionality
+  
+  /// Handle audio focus pause
+  void _handleAudioFocusPause() {
+    if (_isInitialized && _currentState == PlayerState.playing) {
+      pause();
+    }
+  }
+  
+  /// Handle audio focus resume
+  void _handleAudioFocusResume() {
+    if (_isInitialized && _currentState == PlayerState.paused) {
+      play();
+    }
+  }
+  
+  /// Handle audio focus volume change (ducking)
+  void _handleAudioFocusVolumeChange(double volume) {
+    // Platform players should implement volume control
+    // For now, we just track the volume change
+    print('Audio focus volume changed to: $volume');
+  }
+  
+  /// Handle audio focus change from platform
+  void handleAudioFocusChange(AudioFocusChange change) {
+    final isPlaying = _currentState == PlayerState.playing;
+    _audioFocusManager?.handleFocusChange(change, isPlaying: isPlaying);
+  }
+  
+  /// Get audio focus state stream
+  Stream<AudioFocusChange>? get audioFocusChangeStream => _audioFocusManager?.focusChangeStream;
+  
+  /// Check if has audio focus
+  bool get hasAudioFocus => _audioFocusManager?.hasAudioFocus ?? false;
+  
+  // Media controls functionality
+  
+  /// Handle media control play action
+  void _handleMediaControlPlay() {
+    if (_isInitialized) {
+      play();
+    }
+  }
+  
+  /// Handle media control pause action
+  void _handleMediaControlPause() {
+    if (_isInitialized) {
+      pause();
+    }
+  }
+  
+  /// Handle media control stop action
+  void _handleMediaControlStop() {
+    if (_isInitialized) {
+      stop();
+    }
+  }
+  
+  /// Handle media control seek forward action
+  void _handleMediaControlSeekForward() {
+    if (_isInitialized) {
+      seekForward();
+    }
+  }
+  
+  /// Handle media control seek backward action
+  void _handleMediaControlSeekBackward() {
+    if (_isInitialized) {
+      seekBackward();
+    }
+  }
+  
+  /// Update media metadata for platform controls
+  Future<void> updateMediaMetadata(MediaMetadata metadata) async {
+    if (_mediaControlsManager != null) {
+      await _mediaControlsManager!.updateMetadata(metadata);
+    }
+  }
+  
+  /// Show platform media controls
+  Future<void> showMediaControls() async {
+    if (_mediaControlsManager != null) {
+      await _mediaControlsManager!.show();
+    }
+  }
+  
+  /// Hide platform media controls
+  Future<void> hideMediaControls() async {
+    if (_mediaControlsManager != null) {
+      await _mediaControlsManager!.hide();
+    }
+  }
+  
+  /// Get media control action stream
+  Stream<MediaControlAction>? get mediaControlActionStream => _mediaControlsManager?.actionStream;
+  
+  /// Check if media controls are initialized
+  bool get areMediaControlsInitialized => _mediaControlsManager?.isInitialized ?? false;
+
   // Casting functionality
 
   /// Register a cast provider for a specific device type
@@ -782,7 +949,7 @@ class AdvancedMediaPlayerController {
     }
 
     // Get current position from cast device
-    Duration? castPosition;
+    Duration castPosition = Duration.zero;
     try {
       castPosition = await _castController!.getPosition();
     } catch (_) {
@@ -794,8 +961,8 @@ class AdvancedMediaPlayerController {
 
     // Resume local playback if configured
     if (_castController!.shouldResumeLocalOnDisconnect && _isInitialized) {
-      // Seek to the position from cast device
-      if (castPosition != null && castPosition > Duration.zero) {
+      // Seek to the position from cast device if available
+      if (castPosition > Duration.zero) {
         await seekTo(castPosition);
       }
 

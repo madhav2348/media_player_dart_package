@@ -370,7 +370,7 @@ This implementation plan focuses on core features for an MVP media player. The a
   - Metrics collection and reporting
   - Custom event support
 
-- [ ]* LATER: Implement audio-only playback features
+- [x] LATER: Implement audio-only playback features
   - Background audio playback
   - Platform media controls integration
   - Audio focus handling

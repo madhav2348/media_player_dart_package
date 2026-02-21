@@ -8,6 +8,7 @@ import 'examples/gesture_controls_example.dart';
 import 'examples/playback_speed_example.dart';
 import 'examples/custom_ui_example.dart';
 import 'examples/casting_example.dart';
+import 'examples/audio_playback_example.dart';
 
 void main() {
   runApp(const MyApp());
@@ -129,6 +130,16 @@ class ExampleListPage extends StatelessWidget {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const CastingExample()),
+            ),
+          ),
+          _buildExampleCard(
+            context,
+            title: 'Audio Playback',
+            description: 'Background audio with media controls and focus handling',
+            icon: Icons.audiotrack,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AudioPlaybackExample()),
             ),
           ),
         ],
