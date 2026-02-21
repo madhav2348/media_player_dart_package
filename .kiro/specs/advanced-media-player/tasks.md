@@ -351,7 +351,7 @@ This implementation plan focuses on core features for an MVP media player. The a
 
 ## Deferred Tasks (Future Phases)
 
-- [ ]* LATER: Implement buffer management
+- [x] LATER: Implement buffer management
   - Advanced adaptive buffering with network monitoring
   - Configurable buffer strategies
 
